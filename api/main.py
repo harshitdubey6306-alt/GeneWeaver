@@ -6,11 +6,12 @@ from src.gpu_alignment import gpu_align
 from src.database import init_db, log_alignment_run, fetch_recent_runs
 from src.validators import validate_alignment_inputs, SequenceValidationError
 from src.batch_processor import run_batch_alignment
+from src.benchmark import run_benchmark
 
 app = FastAPI(
     title="GeneWeaver API",
     description="REST API for GPU-Accelerated CRISPR Sequence Alignment",
-    version="0.4.0"
+    version="0.5.0"
 )
 
 
@@ -100,3 +101,13 @@ def get_alignment_history(limit: int = 10):
     if limit < 1 or limit > 100:
         raise HTTPException(status_code=400, detail="limit must be between 1 and 100.")
     return {"runs": fetch_recent_runs(limit=limit)}
+
+
+@app.get("/api/v1/benchmark")
+def get_performance_benchmark(max_size: int = 100_000):
+    """Runs a live CPU vs. vectorized GPU/NumPy latency benchmark."""
+    if max_size < 1_000 or max_size > 500_000:
+        raise HTTPException(status_code=400, detail="max_size must be between 1,000 and 500,000.")
+    sizes = [1_000, min(10_000, max_size), max_size]
+    unique_sizes = sorted(set(sizes))
+    return run_benchmark(genome_lengths=unique_sizes)
