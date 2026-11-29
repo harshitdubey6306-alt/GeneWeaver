@@ -1,16 +1,17 @@
 import time
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, UploadFile, File, Form
 from pydantic import BaseModel, Field
 from src.gpu_utils import check_hardware_status
 from src.gpu_alignment import gpu_align
 from src.database import init_db, log_alignment_run, fetch_recent_runs
 from src.validators import validate_alignment_inputs, SequenceValidationError
 from src.batch_processor import run_batch_alignment
+from src.benchmark import run_benchmark
 
 app = FastAPI(
     title="GeneWeaver API",
     description="REST API for GPU-Accelerated CRISPR Sequence Alignment",
-    version="0.4.0"
+    version="0.6.0"
 )
 
 
@@ -80,6 +81,63 @@ def submit_alignment(request: AlignmentRequest):
     }
 
 
+@app.post("/api/v1/align/upload")
+async def upload_fasta_alignment(
+    fasta_file: UploadFile = File(..., description="FASTA (.fasta, .fa, .txt) genomic file"),
+    target_crispr: str = Form(..., min_length=5, description="CRISPR guide sequence"),
+    max_mismatches: int = Form(default=1, ge=0, le=5),
+    allow_ambiguous: bool = Form(default=False),
+):
+    """Parses an uploaded FASTA file, runs parallel CRISPR alignment, and logs results."""
+    allowed_extensions = (".fasta", ".fa", ".fna", ".txt")
+    if not fasta_file.filename or not fasta_file.filename.lower().endswith(allowed_extensions):
+        raise HTTPException(
+            status_code=400,
+            detail=f"Unsupported file format. Allowed extensions: {', '.join(allowed_extensions)}"
+        )
+
+    raw_bytes = await fasta_file.read()
+    try:
+        raw_text = raw_bytes.decode("utf-8")
+    except UnicodeDecodeError:
+        raise HTTPException(status_code=400, detail="Uploaded FASTA file must be valid UTF-8 text.")
+
+    try:
+        genome, target = validate_alignment_inputs(
+            genome_sequence=raw_text,
+            target_crispr=target_crispr,
+            max_mismatches=max_mismatches,
+            allow_ambiguous=allow_ambiguous,
+        )
+    except SequenceValidationError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+
+    hardware = check_hardware_status()
+    start_time = time.perf_counter()
+    matches = gpu_align(genome, target, max_mismatches=max_mismatches)
+    elapsed_ms = (time.perf_counter() - start_time) * 1000
+
+    run_id = log_alignment_run(
+        target_crispr=target,
+        genome_length=len(genome),
+        max_mismatches=max_mismatches,
+        backend=hardware["backend"],
+        execution_ms=elapsed_ms,
+        match_indices=matches,
+    )
+
+    return {
+        "run_id": run_id,
+        "filename": fasta_file.filename,
+        "status": "completed",
+        "backend": hardware["backend"],
+        "genome_length": len(genome),
+        "execution_ms": round(elapsed_ms, 4),
+        "match_count": len(matches),
+        "match_indices": matches,
+    }
+
+
 @app.post("/api/v1/align/batch")
 def submit_batch_alignment(request: BatchAlignmentRequest):
     """Executes concurrent alignment across multiple CRISPR guide sequences."""
@@ -100,3 +158,13 @@ def get_alignment_history(limit: int = 10):
     if limit < 1 or limit > 100:
         raise HTTPException(status_code=400, detail="limit must be between 1 and 100.")
     return {"runs": fetch_recent_runs(limit=limit)}
+
+
+@app.get("/api/v1/benchmark")
+def get_performance_benchmark(max_size: int = 100_000):
+    """Runs a live CPU vs. vectorized GPU/NumPy latency benchmark."""
+    if max_size < 1_000 or max_size > 500_000:
+        raise HTTPException(status_code=400, detail="max_size must be between 1,000 and 500,000.")
+    sizes = [1_000, min(10_000, max_size), max_size]
+    unique_sizes = sorted(set(sizes))
+    return run_benchmark(genome_lengths=unique_sizes)
