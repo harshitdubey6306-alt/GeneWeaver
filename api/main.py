@@ -7,11 +7,12 @@ from src.database import init_db, log_alignment_run, fetch_recent_runs
 from src.validators import validate_alignment_inputs, SequenceValidationError
 from src.batch_processor import run_batch_alignment
 from src.benchmark import run_benchmark
+from src.pam_scorer import evaluate_pam_and_score
 
 app = FastAPI(
     title="GeneWeaver API",
     description="REST API for GPU-Accelerated CRISPR Sequence Alignment",
-    version="0.6.0"
+    version="0.7.0"
 )
 
 
@@ -62,6 +63,8 @@ def submit_alignment(request: AlignmentRequest):
     matches = gpu_align(genome, target, max_mismatches=request.max_mismatches)
     elapsed_ms = (time.perf_counter() - start_time) * 1000
 
+    scored_hits = evaluate_pam_and_score(genome, target, matches)
+
     run_id = log_alignment_run(
         target_crispr=target,
         genome_length=len(genome),
@@ -77,7 +80,8 @@ def submit_alignment(request: AlignmentRequest):
         "backend": hardware["backend"],
         "execution_ms": round(elapsed_ms, 4),
         "match_count": len(matches),
-        "match_indices": matches
+        "match_indices": matches,
+        "scored_hits": scored_hits,
     }
 
 
@@ -117,6 +121,8 @@ async def upload_fasta_alignment(
     matches = gpu_align(genome, target, max_mismatches=max_mismatches)
     elapsed_ms = (time.perf_counter() - start_time) * 1000
 
+    scored_hits = evaluate_pam_and_score(genome, target, matches)
+
     run_id = log_alignment_run(
         target_crispr=target,
         genome_length=len(genome),
@@ -135,6 +141,7 @@ async def upload_fasta_alignment(
         "execution_ms": round(elapsed_ms, 4),
         "match_count": len(matches),
         "match_indices": matches,
+        "scored_hits": scored_hits,
     }
 
 
