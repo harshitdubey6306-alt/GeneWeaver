@@ -8,11 +8,12 @@ from src.validators import validate_alignment_inputs, SequenceValidationError
 from src.batch_processor import run_batch_alignment
 from src.benchmark import run_benchmark
 from src.pam_scorer import evaluate_pam_and_score
+from src.strand_scanner import scan_both_strands
 
 app = FastAPI(
     title="GeneWeaver API",
     description="REST API for GPU-Accelerated CRISPR Sequence Alignment",
-    version="0.7.0"
+    version="0.8.0"
 )
 
 
@@ -82,6 +83,43 @@ def submit_alignment(request: AlignmentRequest):
         "match_count": len(matches),
         "match_indices": matches,
         "scored_hits": scored_hits,
+    }
+
+
+@app.post("/api/v1/align/dual-strand")
+def submit_dual_strand_alignment(request: AlignmentRequest):
+    """Scans both forward (+) and reverse-complement (-) DNA strands with PAM scoring."""
+    try:
+        genome, target = validate_alignment_inputs(
+            genome_sequence=request.genome_sequence,
+            target_crispr=request.target_crispr,
+            max_mismatches=request.max_mismatches,
+            allow_ambiguous=request.allow_ambiguous,
+        )
+    except SequenceValidationError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+
+    hardware = check_hardware_status()
+    start_time = time.perf_counter()
+    scan_report = scan_both_strands(genome, target, max_mismatches=request.max_mismatches)
+    elapsed_ms = (time.perf_counter() - start_time) * 1000
+
+    all_indices = [hit["index"] for hit in scan_report["hits"]]
+    run_id = log_alignment_run(
+        target_crispr=target,
+        genome_length=len(genome),
+        max_mismatches=request.max_mismatches,
+        backend=hardware["backend"],
+        execution_ms=elapsed_ms,
+        match_indices=all_indices,
+    )
+
+    return {
+        "run_id": run_id,
+        "status": "completed",
+        "backend": hardware["backend"],
+        "execution_ms": round(elapsed_ms, 4),
+        **scan_report,
     }
 
 
