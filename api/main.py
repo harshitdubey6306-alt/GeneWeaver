@@ -1,5 +1,6 @@
 import time
 from fastapi import FastAPI, HTTPException, UploadFile, File, Form
+from fastapi.responses import PlainTextResponse
 from pydantic import BaseModel, Field
 from src.gpu_utils import check_hardware_status
 from src.gpu_alignment import gpu_align
@@ -9,11 +10,12 @@ from src.batch_processor import run_batch_alignment
 from src.benchmark import run_benchmark
 from src.pam_scorer import evaluate_pam_and_score
 from src.strand_scanner import scan_both_strands
+from src.exporter import compute_analytics_summary, export_runs_to_csv
 
 app = FastAPI(
     title="GeneWeaver API",
     description="REST API for GPU-Accelerated CRISPR Sequence Alignment",
-    version="0.8.0"
+    version="0.9.0"
 )
 
 
@@ -203,6 +205,27 @@ def get_alignment_history(limit: int = 10):
     if limit < 1 or limit > 100:
         raise HTTPException(status_code=400, detail="limit must be between 1 and 100.")
     return {"runs": fetch_recent_runs(limit=limit)}
+
+
+@app.get("/api/v1/analytics")
+def get_alignment_analytics(limit: int = 100):
+    """Returns aggregated performance telemetry and match metrics across logged runs."""
+    if limit < 1 or limit > 500:
+        raise HTTPException(status_code=400, detail="limit must be between 1 and 500.")
+    return compute_analytics_summary(limit=limit)
+
+
+@app.get("/api/v1/export/csv", response_class=PlainTextResponse)
+def download_alignment_csv(limit: int = 50):
+    """Exports recent CRISPR alignment runs as a downloadable CSV report."""
+    if limit < 1 or limit > 500:
+        raise HTTPException(status_code=400, detail="limit must be between 1 and 500.")
+    csv_data = export_runs_to_csv(limit=limit)
+    return PlainTextResponse(
+        content=csv_data,
+        media_type="text/csv",
+        headers={"Content-Disposition": "attachment; filename=geneweaver_alignments.csv"},
+    )
 
 
 @app.get("/api/v1/benchmark")
