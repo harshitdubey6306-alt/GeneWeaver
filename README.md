@@ -1,27 +1,32 @@
-Gene Weaver: GPU-Accelerated CRISPR Alignment Engine
-Gene Weaver is a Python-based, high-performance sequence alignment engine designed to process and align CRISPR genomic data. By leveraging GPU acceleration, the application optimizes computational bottlenecks in traditional CPU-bound alignment algorithms, offering rapid, scalable sequence processing accessible via a REST API.
+# GeneWeaver — GPU-Accelerated CRISPR Sequence Alignment Engine
 
-This repository is developed as part of a Python Development Internship at Infotact Solutions.
+GeneWeaver is a high-performance bioinformatics backend built in Python that accelerates CRISPR-Cas9 guide RNA target and off-target searches across genomic sequences. By vectorizing sliding-window comparisons onto CUDA GPUs via **CuPy** (with seamless **NumPy** CPU fallback), GeneWeaver evaluates thousands of genomic positions in parallel, verifies SpCas9 `NGG` Protospacer Adjacent Motifs (PAMs), scans both forward (`+`) and reverse-complement (`-`) DNA strands, and logs execution telemetry to SQLite.
 
-Project Objective
-To design, develop, test, and maintain a real-world Python application that implements efficient algorithms for genomic data alignment. The project focuses on integrating GPU-accelerated backend functionalities, database storage, and API access while adhering to industry standards for code documentation and version control.
+---
 
-Key Features
-GPU-Accelerated Processing: Utilizes parallel computing libraries (e.g., CuPy/PyCUDA) to significantly speed up complex CRISPR sequence alignment tasks.
+## Architecture & Repository Layout
 
-REST API Backend: Provides endpoints for submitting genomic sequences, triggering alignment batches, and retrieving results.
-
-Database Integration: Seamlessly stores raw inputs, alignment metrics, and system logs for comprehensive tracking and model evaluation.
-
-Batch Execution: Handles concurrent multiple sequence alignment (MSA) tasks with optimized memory management.
-
-Tech Stack
-Language: Python 3.10+
-
-Hardware Acceleration: CUDA Toolkit, CuPy / PyCUDA
-
-API Framework: FastAPI (or Flask)
-
-Database: PostgreSQL / MongoDB (depending on schema requirements)
-
-Testing: PyTest
+```text
+GeneWeaver/
+├── api/
+│   └── main.py               # FastAPI REST endpoints (single, batch, dual-strand, upload, export)
+├── data/
+│   └── sample_genome.fasta   # Sample FASTA genomic dataset for immediate testing
+├── src/
+│   ├── batch_processor.py    # Concurrent multi-guide alignment executor
+│   ├── benchmark.py          # CPU vs. vectorized GPU/NumPy latency benchmarking utility
+│   ├── cli.py                # Command-line interface for local FASTA/sequence alignment
+│   ├── cpu_alignment.py      # Sequential sliding-window baseline algorithm
+│   ├── database.py           # SQLite schema & telemetry logging module
+│   ├── exporter.py           # Aggregated analytics and CSV report generator
+│   ├── gpu_alignment.py      # Chunked, memory-safe vectorized CuPy/NumPy alignment engine
+│   ├── gpu_utils.py          # Hardware detection & automatic CUDA/CPU fallback wrapper
+│   ├── pam_scorer.py         # SpCas9 NGG PAM verification & cleavage risk tiering
+│   ├── sequence_parser.py    # FASTA file reader and metadata stripper
+│   ├── strand_scanner.py     # Forward (+) & reverse-complement (-) double-helix scanner
+│   └── validators.py         # Genomic & IUPAC nucleotide input sanitization
+├── tests/
+│   ├── test_alignment.py     # Unit tests for engine parity and sequence validation
+│   ├── test_api.py           # Integration tests for FastAPI REST endpoints
+│   └── test_features.py      # Unit tests for PAM scoring, strand scanning, and CSV export
+└── requirements.txt          # Project dependencies
