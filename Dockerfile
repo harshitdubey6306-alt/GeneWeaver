@@ -13,6 +13,7 @@ RUN pip install --no-cache-dir --upgrade pip && \
 COPY api/ ./api/
 COPY src/ ./src/
 COPY data/ ./data/
+COPY static/ ./static/
 
 EXPOSE 8000
 

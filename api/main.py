@@ -1,6 +1,7 @@
 import time
+from pathlib import Path
 from fastapi import FastAPI, HTTPException, UploadFile, File, Form
-from fastapi.responses import PlainTextResponse
+from fastapi.responses import PlainTextResponse, FileResponse
 from pydantic import BaseModel, Field
 from src.gpu_utils import check_hardware_status
 from src.gpu_alignment import gpu_align
@@ -15,7 +16,7 @@ from src.exporter import compute_analytics_summary, export_runs_to_csv
 app = FastAPI(
     title="GeneWeaver API",
     description="REST API for GPU-Accelerated CRISPR Sequence Alignment",
-    version="0.9.0"
+    version="1.0.0"
 )
 
 
@@ -37,6 +38,12 @@ class BatchAlignmentRequest(BaseModel):
     target_crisprs: list[str] = Field(..., min_length=1, max_length=50, description="List of CRISPR guides")
     max_mismatches: int = Field(default=1, ge=0, le=5, description="Maximum allowed base mismatches")
     allow_ambiguous: bool = Field(default=False, description="Allow IUPAC ambiguous bases like N")
+
+
+@app.get("/", include_in_schema=False)
+def serve_dashboard():
+    """Serves the interactive GeneWeaver web console."""
+    return FileResponse(Path("static/index.html"))
 
 
 @app.get("/health")
