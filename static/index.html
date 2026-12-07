@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GeneWeaver — CRISPR Alignment Console</title>
+  <style>
+    :root { --bg: #0f172a; --card: #1e293b; --text: #f8fafc; --muted: #94a3b8; --accent: #38bdf8; }
+    body { font-family: system-ui, sans-serif; background: var(--bg); color: var(--text); margin: 0; padding: 2rem; }
+    .container { max-width: 860px; margin: 0 auto; }
+    h1 { margin-bottom: 0.25rem; color: var(--accent); }
+    p.sub { color: var(--muted); margin-top: 0; }
+    .card { background: var(--card); padding: 1.5rem; border-radius: 10px; margin-bottom: 1.5rem; }
+    label { display: block; font-size: 0.85rem; color: var(--muted); margin-bottom: 0.35rem; }
+    textarea, input { width: 100%; box-sizing: border-box; background: #0f172a; color: var(--text); border: 1px solid #334155; border-radius: 6px; padding: 0.65rem; font-family: monospace; margin-bottom: 1rem; }
+    .row { display: grid; grid-template-columns: 2fr 1fr; gap: 1rem; }
+    button { background: var(--accent); color: #0f172a; font-weight: 700; border: none; padding: 0.75rem 1.5rem; border-radius: 6px; cursor: pointer; }
+    button:hover { opacity: 0.9; }
+    table { width: 100%; border-collapse: collapse; margin-top: 1rem; font-size: 0.9rem; }
+    th, td { text-align: left; padding: 0.6rem; border-bottom: 1px solid #334155; font-family: monospace; }
+    .badge { padding: 0.2rem 0.5rem; border-radius: 4px; font-size: 0.75rem; font-weight: 700; }
+    .HIGH { background: #ef444433; color: #f87171; }
+    .MODERATE { background: #f59e0b33; color: #fbbf24; }
+    .LOW { background: #22c55e33; color: #4ade80; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>GeneWeaver</h1>
+    <p class="sub">GPU-Accelerated Dual-Strand CRISPR Sequence Alignment &amp; PAM Scorer</p>
+
+    <div class="card">
+      <label for="genome">Target Genome / FASTA Sequence</label>
+      <textarea id="genome" rows="4">AGCTTAGCTAGCTACGATCGATCGATCGATCGTAGCTAGCTAGAAAACGATCGATCGAGGTTTTTAGCTAAGCTGGGTTTTCGATCGATCGTTTTT</textarea>
+
+      <div class="row">
+        <div>
+          <label for="guide">CRISPR Guide RNA (5' → 3')</label>
+          <input id="guide" type="text" value="CGATCGATCG" />
+        </div>
+        <div>
+          <label for="mismatches">Max Mismatches</label>
+          <input id="mismatches" type="number" min="0" max="5" value="1" />
+        </div>
+      </div>
+
+      <button onclick="runScan()">Run Dual-Strand Alignment</button>
+    </div>
+
+    <div class="card" id="output" style="display:none;">
+      <div id="summary"></div>
+      <table>
+        <thead>
+          <tr><th>Strand</th><th>Index</th><th>Matched Seq</th><th>PAM</th><th>Score</th><th>Risk</th></tr>
+        </thead>
+        <tbody id="hitsBody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <script>
+    async function runScan() {
+      const payload = {
+        genome_sequence: document.getElementById("genome").value,
+        target_crispr: document.getElementById("guide").value,
+        max_mismatches: parseInt(document.getElementById("mismatches").value, 10)
+      };
+      const res = await fetch("/api/v1/align/dual-strand", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json();
+      const out = document.getElementById("output");
+      out.style.display = "block";
+      if (!res.ok) {
+        document.getElementById("summary").innerHTML = `<span style="color:#f87171;">Error: ${data.detail}</span>`;
+        document.getElementById("hitsBody").innerHTML = "";
+        return;
+      }
+      document.getElementById("summary").innerHTML =
+        `<strong>Backend:</strong> ${data.backend} &nbsp;|&nbsp; <strong>Latency:</strong> ${data.execution_ms} ms &nbsp;|&nbsp; <strong>Total Hits:</strong> ${data.total_match_count} (+${data.forward_match_count} / -${data.reverse_match_count})`;
+      document.getElementById("hitsBody").innerHTML = data.hits.map(h => `
+        <tr>
+          <td>${h.strand}</td>
+          <td>${h.index}</td>
+          <td>${h.matched_sequence}</td>
+          <td>${h.downstream_pam}</td>
+          <td>${h.cleavage_score}</td>
+          <td><span class="badge ${h.risk_tier}">${h.risk_tier}</span></td>
+        </tr>
+      `).join("");
+    }
+  </script>
+</body>
+</html>
