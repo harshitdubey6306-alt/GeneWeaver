@@ -7,14 +7,18 @@
   <style>
     :root { --bg: #0f172a; --card: #1e293b; --text: #f8fafc; --muted: #94a3b8; --accent: #38bdf8; }
     body { font-family: system-ui, sans-serif; background: var(--bg); color: var(--text); margin: 0; padding: 2rem; }
-    .container { max-width: 860px; margin: 0 auto; }
-    h1 { margin-bottom: 0.25rem; color: var(--accent); }
-    p.sub { color: var(--muted); margin-top: 0; }
+    .container { max-width: 920px; margin: 0 auto; }
+    .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.25rem; flex-wrap: wrap; gap: 1rem; }
+    h1 { margin: 0; color: var(--accent); }
+    p.sub { color: var(--muted); margin: 0.25rem 0 0; }
+    .actions { display: flex; gap: 0.6rem; }
     .card { background: var(--card); padding: 1.5rem; border-radius: 10px; margin-bottom: 1.5rem; }
     label { display: block; font-size: 0.85rem; color: var(--muted); margin-bottom: 0.35rem; }
-    textarea, input { width: 100%; box-sizing: border-box; background: #0f172a; color: var(--text); border: 1px solid #334155; border-radius: 6px; padding: 0.65rem; font-family: monospace; margin-bottom: 1rem; }
+    textarea, input[type="text"], input[type="number"] { width: 100%; box-sizing: border-box; background: #0f172a; color: var(--text); border: 1px solid #334155; border-radius: 6px; padding: 0.65rem; font-family: monospace; margin-bottom: 1rem; }
+    input[type="file"] { color: var(--muted); margin-bottom: 1rem; font-size: 0.85rem; }
     .row { display: grid; grid-template-columns: 2fr 1fr; gap: 1rem; }
-    button { background: var(--accent); color: #0f172a; font-weight: 700; border: none; padding: 0.75rem 1.5rem; border-radius: 6px; cursor: pointer; }
+    button { background: var(--accent); color: #0f172a; font-weight: 700; border: none; padding: 0.65rem 1.25rem; border-radius: 6px; cursor: pointer; }
+    button.secondary { background: #334155; color: var(--text); }
     button:hover { opacity: 0.9; }
     table { width: 100%; border-collapse: collapse; margin-top: 1rem; font-size: 0.9rem; }
     th, td { text-align: left; padding: 0.6rem; border-bottom: 1px solid #334155; font-family: monospace; }
@@ -26,10 +30,21 @@
 </head>
 <body>
   <div class="container">
-    <h1>GeneWeaver</h1>
-    <p class="sub">GPU-Accelerated Dual-Strand CRISPR Sequence Alignment &amp; PAM Scorer</p>
+    <div class="header">
+      <div>
+        <h1>GeneWeaver</h1>
+        <p class="sub">GPU-Accelerated Dual-Strand CRISPR Sequence Alignment &amp; PAM Scorer</p>
+      </div>
+      <div class="actions">
+        <button class="secondary" onclick="runBenchmark()">Run Speed Benchmark</button>
+        <button class="secondary" onclick="window.location.href='/api/v1/export/csv'">Export CSV</button>
+      </div>
+    </div>
 
     <div class="card">
+      <label for="fastaFile">Optional: Upload FASTA File (.fasta, .fa, .txt)</label>
+      <input id="fastaFile" type="file" accept=".fasta,.fa,.fna,.txt" onchange="loadFastaFile(event)" />
+
       <label for="genome">Target Genome / FASTA Sequence</label>
       <textarea id="genome" rows="4">AGCTTAGCTAGCTACGATCGATCGATCGATCGTAGCTAGCTAGAAAACGATCGATCGAGGTTTTTAGCTAAGCTGGGTTTTCGATCGATCGTTTTT</textarea>
 
@@ -47,6 +62,16 @@
       <button onclick="runScan()">Run Dual-Strand Alignment</button>
     </div>
 
+    <div class="card" id="benchCard" style="display:none;">
+      <div id="benchSummary"></div>
+      <table>
+        <thead>
+          <tr><th>Genome Length</th><th>CPU Time (ms)</th><th>Vectorized (ms)</th><th>Speedup</th><th>Verified</th></tr>
+        </thead>
+        <tbody id="benchBody"></tbody>
+      </table>
+    </div>
+
     <div class="card" id="output" style="display:none;">
       <div id="summary"></div>
       <table>
@@ -59,6 +84,14 @@
   </div>
 
   <script>
+    function loadFastaFile(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = e => { document.getElementById("genome").value = e.target.result; };
+      reader.readAsText(file);
+    }
+
     async function runScan() {
       const payload = {
         genome_sequence: document.getElementById("genome").value,
@@ -88,6 +121,25 @@
           <td>${h.downstream_pam}</td>
           <td>${h.cleavage_score}</td>
           <td><span class="badge ${h.risk_tier}">${h.risk_tier}</span></td>
+        </tr>
+      `).join("");
+    }
+
+    async function runBenchmark() {
+      const card = document.getElementById("benchCard");
+      card.style.display = "block";
+      document.getElementById("benchSummary").innerHTML = "Running live CPU vs. vectorized benchmark...";
+      const res = await fetch("/api/v1/benchmark?max_size=100000");
+      const data = await res.json();
+      document.getElementById("benchSummary").innerHTML =
+        `<strong>Benchmark Backend:</strong> ${data.hardware.backend} &nbsp;|&nbsp; <strong>Guide:</strong> ${data.target_crispr}`;
+      document.getElementById("benchBody").innerHTML = data.benchmarks.map(b => `
+        <tr>
+          <td>${b.genome_length.toLocaleString()} bp</td>
+          <td>${b.cpu_ms} ms</td>
+          <td>${b.vectorized_ms} ms</td>
+          <td><strong>${b.speedup_factor}</strong></td>
+          <td>${b.matches_verified ? "PASS" : "FAIL"}</td>
         </tr>
       `).join("");
     }
