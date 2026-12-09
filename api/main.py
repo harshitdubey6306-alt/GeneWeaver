@@ -6,17 +6,18 @@ from pydantic import BaseModel, Field
 from src.gpu_utils import check_hardware_status
 from src.gpu_alignment import gpu_align
 from src.database import init_db, log_alignment_run, fetch_recent_runs
-from src.validators import validate_alignment_inputs, SequenceValidationError
+from src.validators import validate_alignment_inputs, SequenceValidationError, sanitize_sequence
 from src.batch_processor import run_batch_alignment
 from src.benchmark import run_benchmark
 from src.pam_scorer import evaluate_pam_and_score
 from src.strand_scanner import scan_both_strands
 from src.exporter import compute_analytics_summary, export_runs_to_csv
+from src.guide_designer import design_top_guides
 
 app = FastAPI(
     title="GeneWeaver API",
     description="REST API for GPU-Accelerated CRISPR Sequence Alignment",
-    version="1.0.0"
+    version="1.1.0"
 )
 
 
@@ -40,6 +41,12 @@ class BatchAlignmentRequest(BaseModel):
     allow_ambiguous: bool = Field(default=False, description="Allow IUPAC ambiguous bases like N")
 
 
+class GuideDesignRequest(BaseModel):
+    genome_sequence: str = Field(..., min_length=25, description="Target DNA region to design guides for")
+    guide_length: int = Field(default=20, ge=15, le=25, description="Spacer length upstream of NGG PAM")
+    top_k: int = Field(default=5, ge=1, le=20, description="Number of top-ranked guides to return")
+
+
 @app.get("/", include_in_schema=False)
 def serve_dashboard():
     """Serves the interactive GeneWeaver web console."""
@@ -52,6 +59,32 @@ def health_check():
     return {
         "status": "online",
         "hardware": check_hardware_status()
+    }
+
+
+@app.post("/api/v1/guides/design")
+def recommend_crispr_guides(request: GuideDesignRequest):
+    """Scans a target DNA sequence for NGG PAM sites and ranks candidate CRISPR guides."""
+    try:
+        clean_genome = sanitize_sequence(request.genome_sequence)
+    except SequenceValidationError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+
+    if len(clean_genome) < request.guide_length + 3:
+        raise HTTPException(
+            status_code=422,
+            detail=f"Genome must be at least {request.guide_length + 3} bases long."
+        )
+
+    guides = design_top_guides(
+        genome_sequence=clean_genome,
+        guide_length=request.guide_length,
+        top_k=request.top_k,
+    )
+    return {
+        "genome_length": len(clean_genome),
+        "candidates_returned": len(guides),
+        "guides": guides,
     }
 
 
