@@ -11,7 +11,7 @@
     .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.25rem; flex-wrap: wrap; gap: 1rem; }
     h1 { margin: 0; color: var(--accent); }
     p.sub { color: var(--muted); margin: 0.25rem 0 0; }
-    .actions { display: flex; gap: 0.6rem; }
+    .actions, .btn-row { display: flex; gap: 0.6rem; flex-wrap: wrap; }
     .card { background: var(--card); padding: 1.5rem; border-radius: 10px; margin-bottom: 1.5rem; }
     label { display: block; font-size: 0.85rem; color: var(--muted); margin-bottom: 0.35rem; }
     textarea, input[type="text"], input[type="number"] { width: 100%; box-sizing: border-box; background: #0f172a; color: var(--text); border: 1px solid #334155; border-radius: 6px; padding: 0.65rem; font-family: monospace; margin-bottom: 1rem; }
@@ -59,7 +59,20 @@
         </div>
       </div>
 
-      <button onclick="runScan()">Run Dual-Strand Alignment</button>
+      <div class="btn-row">
+        <button onclick="runScan()">Run Dual-Strand Alignment</button>
+        <button class="secondary" onclick="designGuides()">Auto-Design Top Guides</button>
+      </div>
+    </div>
+
+    <div class="card" id="guidesCard" style="display:none;">
+      <div id="guidesSummary"></div>
+      <table>
+        <thead>
+          <tr><th>Candidate Guide (20-nt)</th><th>PAM</th><th>GC %</th><th>Off-Targets</th><th>Score</th><th>Action</th></tr>
+        </thead>
+        <tbody id="guidesBody"></tbody>
+      </table>
     </div>
 
     <div class="card" id="benchCard" style="display:none;">
@@ -90,6 +103,44 @@
       const reader = new FileReader();
       reader.onload = e => { document.getElementById("genome").value = e.target.result; };
       reader.readAsText(file);
+    }
+
+    function selectGuide(seq) {
+      document.getElementById("guide").value = seq;
+      runScan();
+    }
+
+    async function designGuides() {
+      const payload = {
+        genome_sequence: document.getElementById("genome").value,
+        guide_length: 20,
+        top_k: 5
+      };
+      const res = await fetch("/api/v1/guides/design", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json();
+      const card = document.getElementById("guidesCard");
+      card.style.display = "block";
+      if (!res.ok) {
+        document.getElementById("guidesSummary").innerHTML = `<span style="color:#f87171;">Error: ${data.detail}</span>`;
+        document.getElementById("guidesBody").innerHTML = "";
+        return;
+      }
+      document.getElementById("guidesSummary").innerHTML =
+        `<strong>Top Candidate SpCas9 Guides:</strong> ${data.candidates_returned} found across ${data.genome_length} bp`;
+      document.getElementById("guidesBody").innerHTML = data.guides.map(g => `
+        <tr>
+          <td>${g.guide_sequence}</td>
+          <td>${g.pam}</td>
+          <td>${g.gc_percent}%</td>
+          <td>${g.off_target_count}</td>
+          <td><strong>${g.design_score}</strong></td>
+          <td><button class="secondary" style="padding:0.3rem 0.6rem;font-size:0.75rem;" onclick="selectGuide('${g.guide_sequence}')">Scan</button></td>
+        </tr>
+      `).join("");
     }
 
     async function runScan() {
