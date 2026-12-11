@@ -14,9 +14,12 @@ def test_gc_content_calculation():
 
 def test_poly_t_penalty_in_guide_scoring():
     """Ensures guides containing TTTT termination signals receive a lower design score."""
-    genome = "AAAAGCTAGCTAGCTAGCTAGCTAGGTTTTGCTAGCTAGCTAGCTAGCTAGG"
-    clean_score = score_guide_candidate("GCTAGCTAGCTAGCTAGCTA", genome)["design_score"]
-    poly_t_score = score_guide_candidate("TTTTGCTAGCTAGCTAGCTA", genome)["design_score"]
+    clean_guide = "ACGTCGTAGCATGCTAGCTA"  # 50% GC, no homopolymers
+    poly_t_guide = "TTTTCGTAGCATGCTAGCTA"  # 40% GC, contains TTTT
+    genome = f"GGGG{clean_guide}AGGCCCC{poly_t_guide}AGGTTTT"
+
+    clean_score = score_guide_candidate(clean_guide, genome)["design_score"]
+    poly_t_score = score_guide_candidate(poly_t_guide, genome)["design_score"]
     assert clean_score > poly_t_score
 
 
