@@ -17,7 +17,7 @@ from src.guide_designer import design_top_guides
 app = FastAPI(
     title="GeneWeaver API",
     description="REST API for GPU-Accelerated CRISPR Sequence Alignment",
-    version="1.1.0"
+    version="1.2.0"
 )
 
 
@@ -32,6 +32,7 @@ class AlignmentRequest(BaseModel):
     target_crispr: str = Field(..., min_length=5, description="CRISPR guide sequence to search for")
     max_mismatches: int = Field(default=1, ge=0, le=5, description="Maximum allowed base mismatches")
     allow_ambiguous: bool = Field(default=False, description="Allow IUPAC ambiguous bases like N")
+    nuclease: str = Field(default="SpCas9", description="CRISPR nuclease: SpCas9, SaCas9, or Cas12a")
 
 
 class BatchAlignmentRequest(BaseModel):
@@ -143,7 +144,15 @@ def submit_dual_strand_alignment(request: AlignmentRequest):
 
     hardware = check_hardware_status()
     start_time = time.perf_counter()
-    scan_report = scan_both_strands(genome, target, max_mismatches=request.max_mismatches)
+    try:
+        scan_report = scan_both_strands(
+            genome,
+            target,
+            max_mismatches=request.max_mismatches,
+            nuclease=request.nuclease,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
     elapsed_ms = (time.perf_counter() - start_time) * 1000
 
     all_indices = [hit["index"] for hit in scan_report["hits"]]
