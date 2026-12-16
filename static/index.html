@@ -5,23 +5,32 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>GeneWeaver — CRISPR Alignment Console</title>
   <style>
-    :root { --bg: #0f172a; --card: #1e293b; --text: #f8fafc; --muted: #94a3b8; --accent: #38bdf8; }
-    body { font-family: system-ui, sans-serif; background: var(--bg); color: var(--text); margin: 0; padding: 2rem; }
+    :root { --bg: #0f172a; --card: #1e293b; --text: #f8fafc; --muted: #94a3b8; --accent: #38bdf8; --emerald: #34d399; }
+    body { font-family: system-ui, sans-serif; background: radial-gradient(circle at top, #162238 0%, var(--bg) 60%); color: var(--text); margin: 0; padding: 2rem; min-height: 100vh; }
     .container { max-width: 920px; margin: 0 auto; }
     .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.25rem; flex-wrap: wrap; gap: 1rem; }
-    h1 { margin: 0; color: var(--accent); }
-    p.sub { color: var(--muted); margin: 0.25rem 0 0; }
+    .brand { display: flex; align-items: center; gap: 1rem; }
+    #dnaCanvas { background: #0f172a88; border: 1px solid #334155; border-radius: 8px; }
+    h1 { margin: 0; color: var(--accent); display: flex; align-items: center; gap: 0.5rem; }
+    .pulse-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--emerald); box-shadow: 0 0 8px var(--emerald); animation: pulse 2s infinite; }
+    @keyframes pulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.45; transform: scale(0.85); } }
+    p.sub { color: var(--muted); margin: 0.25rem 0 0; font-size: 0.92rem; }
     .actions, .btn-row { display: flex; gap: 0.6rem; flex-wrap: wrap; }
-    .card { background: var(--card); padding: 1.5rem; border-radius: 10px; margin-bottom: 1.5rem; }
+    .card { background: var(--card); border: 1px solid #33415588; padding: 1.5rem; border-radius: 10px; margin-bottom: 1.5rem; box-shadow: 0 8px 24px #00000033; }
+    .reveal { animation: slideUp 0.28s ease-out; }
+    @keyframes slideUp { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
     label { display: block; font-size: 0.85rem; color: var(--muted); margin-bottom: 0.35rem; }
-    textarea, input[type="text"], input[type="number"], select { width: 100%; box-sizing: border-box; background: #0f172a; color: var(--text); border: 1px solid #334155; border-radius: 6px; padding: 0.65rem; font-family: monospace; margin-bottom: 1rem; }
+    textarea, input[type="text"], input[type="number"], select { width: 100%; box-sizing: border-box; background: #0f172a; color: var(--text); border: 1px solid #334155; border-radius: 6px; padding: 0.65rem; font-family: monospace; margin-bottom: 1rem; transition: border-color 0.2s; }
+    textarea:focus, input:focus, select:focus { outline: none; border-color: var(--accent); }
     input[type="file"] { color: var(--muted); margin-bottom: 1rem; font-size: 0.85rem; }
     .row { display: grid; grid-template-columns: 2fr 1.2fr 1fr; gap: 1rem; }
-    button { background: var(--accent); color: #0f172a; font-weight: 700; border: none; padding: 0.65rem 1.25rem; border-radius: 6px; cursor: pointer; }
+    button { background: var(--accent); color: #0f172a; font-weight: 700; border: none; padding: 0.65rem 1.25rem; border-radius: 6px; cursor: pointer; transition: transform 0.12s, opacity 0.15s; }
     button.secondary { background: #334155; color: var(--text); }
-    button:hover { opacity: 0.9; }
+    button:hover { opacity: 0.92; transform: translateY(-1px); }
+    button:active { transform: translateY(0); }
     table { width: 100%; border-collapse: collapse; margin-top: 1rem; font-size: 0.9rem; }
     th, td { text-align: left; padding: 0.6rem; border-bottom: 1px solid #334155; font-family: monospace; }
+    tr:hover td { background: #0f172a55; }
     .badge { padding: 0.2rem 0.5rem; border-radius: 4px; font-size: 0.75rem; font-weight: 700; }
     .HIGH { background: #ef444433; color: #f87171; }
     .MODERATE { background: #f59e0b33; color: #fbbf24; }
@@ -31,9 +40,12 @@
 <body>
   <div class="container">
     <div class="header">
-      <div>
-        <h1>GeneWeaver</h1>
-        <p class="sub">GPU-Accelerated Dual-Strand CRISPR Sequence Alignment &amp; PAM Scorer</p>
+      <div class="brand">
+        <canvas id="dnaCanvas" width="130" height="54" title="Double-Helix Structural Visualizer"></canvas>
+        <div>
+          <h1>GeneWeaver <span class="pulse-dot" title="Engine Online"></span></h1>
+          <p class="sub">GPU-Accelerated Dual-Strand CRISPR Sequence Alignment &amp; PAM Scorer</p>
+        </div>
       </div>
       <div class="actions">
         <button class="secondary" onclick="runBenchmark()">Run Speed Benchmark</button>
@@ -73,7 +85,7 @@
       </div>
     </div>
 
-    <div class="card" id="guidesCard" style="display:none;">
+    <div class="card reveal" id="guidesCard" style="display:none;">
       <div id="guidesSummary"></div>
       <table>
         <thead>
@@ -83,7 +95,7 @@
       </table>
     </div>
 
-    <div class="card" id="benchCard" style="display:none;">
+    <div class="card reveal" id="benchCard" style="display:none;">
       <div id="benchSummary"></div>
       <table>
         <thead>
@@ -93,7 +105,7 @@
       </table>
     </div>
 
-    <div class="card" id="output" style="display:none;">
+    <div class="card reveal" id="output" style="display:none;">
       <div id="summary"></div>
       <table>
         <thead>
@@ -105,6 +117,59 @@
   </div>
 
   <script>
+    // Lightweight 3D rotating DNA double helix in header
+    (function initDnaHelix() {
+      const canvas = document.getElementById("dnaCanvas");
+      if (!canvas) return;
+      const ctx = canvas.getContext("2d");
+      let phase = 0;
+
+      function draw() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        const midY = canvas.height / 2;
+        const amplitude = 16;
+        const pairs = 12;
+        const spacing = (canvas.width - 24) / (pairs - 1);
+
+        for (let i = 0; i < pairs; i++) {
+          const x = 12 + i * spacing;
+          const angle = phase + i * 0.55;
+          const y1 = midY + Math.sin(angle) * amplitude;
+          const y2 = midY - Math.sin(angle) * amplitude;
+          const depth = Math.cos(angle);
+
+          // Hydrogen bond rung
+          ctx.strokeStyle = depth > 0 ? "rgba(148, 163, 184, 0.35)" : "rgba(148, 163, 184, 0.15)";
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.moveTo(x, y1);
+          ctx.lineTo(x, y2);
+          ctx.stroke();
+
+          // Strand A (5' -> 3' Cyan)
+          ctx.fillStyle = "#38bdf8";
+          ctx.beginPath();
+          ctx.arc(x, y1, depth > 0 ? 3.2 : 2.2, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Strand B (3' -> 5' Emerald)
+          ctx.fillStyle = "#34d399";
+          ctx.beginPath();
+          ctx.arc(x, y2, depth < 0 ? 3.2 : 2.2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        phase += 0.035;
+        requestAnimationFrame(draw);
+      }
+      draw();
+    })();
+
+    function showCard(el) {
+      el.style.display = "none";
+      void el.offsetWidth;
+      el.style.display = "block";
+    }
+
     function loadFastaFile(event) {
       const file = event.target.files[0];
       if (!file) return;
@@ -131,7 +196,7 @@
       });
       const data = await res.json();
       const card = document.getElementById("guidesCard");
-      card.style.display = "block";
+      showCard(card);
       if (!res.ok) {
         document.getElementById("guidesSummary").innerHTML = `<span style="color:#f87171;">Error: ${data.detail}</span>`;
         document.getElementById("guidesBody").innerHTML = "";
@@ -165,7 +230,7 @@
       });
       const data = await res.json();
       const out = document.getElementById("output");
-      out.style.display = "block";
+      showCard(out);
       if (!res.ok) {
         document.getElementById("summary").innerHTML = `<span style="color:#f87171;">Error: ${data.detail}</span>`;
         document.getElementById("hitsBody").innerHTML = "";
@@ -187,21 +252,34 @@
 
     async function runBenchmark() {
       const card = document.getElementById("benchCard");
-      card.style.display = "block";
-      document.getElementById("benchSummary").innerHTML = "Running live CPU vs. vectorized benchmark...";
-      const res = await fetch("/api/v1/benchmark?max_size=100000");
-      const data = await res.json();
-      document.getElementById("benchSummary").innerHTML =
-        `<strong>Benchmark Backend:</strong> ${data.hardware.backend} &nbsp;|&nbsp; <strong>Guide:</strong> ${data.target_crispr}`;
-      document.getElementById("benchBody").innerHTML = data.benchmarks.map(b => `
-        <tr>
-          <td>${b.genome_length.toLocaleString()} bp</td>
-          <td>${b.cpu_ms} ms</td>
-          <td>${b.vectorized_ms} ms</td>
-          <td><strong>${b.speedup_factor}</strong></td>
-          <td>${b.matches_verified ? "PASS" : "FAIL"}</td>
-        </tr>
-      `).join("");
+      const summary = document.getElementById("benchSummary");
+      const tbody = document.getElementById("benchBody");
+      showCard(card);
+      summary.innerHTML = "Running live CPU vs. vectorized benchmark...";
+      tbody.innerHTML = "";
+
+      try {
+        const res = await fetch("/api/v1/benchmark?max_size=50000");
+        const data = await res.json();
+        if (!res.ok) {
+          summary.innerHTML = `<span style="color:#f87171;">Benchmark Error: ${data.detail || "Request failed"}</span>`;
+          return;
+        }
+        const backend = data.hardware ? data.hardware.backend : "Vectorized Engine";
+        summary.innerHTML =
+          `<strong>Benchmark Backend:</strong> ${backend} &nbsp;|&nbsp; <strong>Guide:</strong> ${data.target_crispr}`;
+        tbody.innerHTML = data.benchmarks.map(b => `
+          <tr>
+            <td>${b.genome_length.toLocaleString()} bp</td>
+            <td>${b.cpu_ms} ms</td>
+            <td>${b.vectorized_ms} ms</td>
+            <td><strong>${b.speedup_factor}</strong></td>
+            <td>${b.matches_verified ? "PASS" : "FAIL"}</td>
+          </tr>
+        `).join("");
+      } catch (err) {
+        summary.innerHTML = `<span style="color:#f87171;">Connection error: ${err.message}. Ensure uvicorn is running.</span>`;
+      }
     }
   </script>
 </body>
